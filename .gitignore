@@ -1,0 +1,14 @@
+.venv/
+*.pyc
+__pycache__/
+.env
+apikey.txt
+chat.db
+node_modules/
+dist/
+.DS_Store
+.vscode/
+.idea/
+*.log
+*.sqlite3
+/.venv

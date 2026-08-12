@@ -1,0 +1,11 @@
+{
+  "name": "nova-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "serve": "npx http-server ./www -p 5001",
+    "build:web": "cp -r ../templates/index.html ./www/index.html && cp -r ../static ./www/",
+    "init": "npx @capacitor/cli create app com.nova.chatbot Nova --webDir=www"
+  },
+  "devDependencies": {}
+}

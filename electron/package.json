@@ -1,0 +1,21 @@
+{
+  "name": "nova-electron",
+  "version": "0.1.0",
+  "description": "Thin Electron client for Nova chatbot (loads hosted UI)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "com.nova.chatbot",
+    "files": ["**/*"],
+    "win": { "target": ["nsis"] }
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^26.0.0",
+    "electron-builder": "^24.0.0"
+  }
+}

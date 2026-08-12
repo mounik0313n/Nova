@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Futuristic Chatbot</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <main class="app">
+    <div class="panel">
+      <header class="panel-header">
+        <h1>Nova</h1>
+        <p class="subtitle">Minimal • Futuristic • Fast</p>
+      </header>
+      <section id="messages" class="messages" aria-live="polite"></section>
+      <form id="composer" class="composer">
+        <input id="input" autocomplete="off" placeholder="Say something..." />
+        <button id="send">Send</button>
+      </form>
+      <div class="controls">
+        <label for="engine">Engine:</label>
+        <select id="engine">
+          <option value="ollama">Ollama (local)</option>
+          <option value="gemini">Gemini (remote)</option>
+        </select>
+        <label for="model">Model:</label>
+        <input id="model" placeholder="llama2" value="llama2" />
+      </div>
+      <div id="hint" class="hint">Tip: Press Enter to send • Streaming demo</div>
+    </div>
+    <footer class="credit">Local demo • Gemini-ready</footer>
+  </main>
+  <script src="/static/js/chat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js"></script>
+  <script src="/static/js/three-scene.js"></script>
+</body>
+</html>

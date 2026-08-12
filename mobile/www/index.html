@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nova Mobile</title>
+    <style>html,body{height:100%;margin:0}iframe{border:0;width:100%;height:100vh}</style>
+  </head>
+  <body>
+    <!-- Thin WebView wrapper that loads the hosted app -->
+    <iframe id="appframe" src=""></iframe>
+    <script>
+      const startUrl = (localStorage.getItem('START_URL') || '') || (window.START_URL || '') || 'http://localhost:5000';
+      document.getElementById('appframe').src = startUrl;
+    </script>
+  </body>
+</html>
