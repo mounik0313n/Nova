@@ -23,10 +23,10 @@ echo "Pulling model $MODEL (if missing)..."
 ollama pull "$MODEL" || echo "pull failed or model already present"
 
 echo "Attempting to start Ollama daemon in background..."
-if ollama daemon &>/dev/null & then
+if ollama serve &>/dev/null & then
   sleep 2
   if is_up; then echo "Ollama daemon started"; exit 0; fi
 fi
 
-echo "Could not start Ollama daemon automatically. Please run 'ollama daemon' or start the Ollama service manually." >&2
+echo "Could not start Ollama daemon automatically. Please run 'ollama serve' or start the Ollama service manually." >&2
 exit 1

@@ -34,10 +34,10 @@ try {
 
 Write-Host 'Attempting to start Ollama daemon in background...'
 try {
-  Start-Process -FilePath ollama -ArgumentList 'daemon' -NoNewWindow -PassThru | Out-Null
+  Start-Process -FilePath ollama -ArgumentList 'serve' -NoNewWindow -PassThru | Out-Null
   Start-Sleep -Seconds 2
   if (Test-OllamaApi) { Write-Host 'Ollama daemon started.'; exit 0 }
 } catch {
-  Write-Warning 'Failed to start Ollama daemon automatically. Please start it manually (ollama daemon) and re-run.'
+  Write-Warning 'Failed to start Ollama daemon automatically. Please start it manually (ollama serve) and re-run.'
   exit 1
 }

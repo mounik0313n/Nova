@@ -1,173 +1,65 @@
-# Futuristic Minimal Chatbot (Flask + local Ollama-ready)
+# Nova – local LLM chat
 
-A minimalist, futuristic chat UI (web + thin clients) with local Ollama model support.
+A small Flask web app that streams chat replies from a local [Ollama](https://ollama.com) model, with an optional
+Google Gemini backend, SQLite message history and an animated Three.js background.
 
-This repository contains:
-- `chatbot.py` — Flask backend with `/api/chat`, `/api/stream`, and SQLite history.
-- `templates/` and `static/` — web UI (Three.js cinematic background + streaming UI).
-- `ensure_ollama.*` — helpers to check/pull/start a local Ollama daemon.
-- `run.ps1`, `run.sh`, `start.bat` — cross-platform run helpers.
-- `electron/` — thin Electron client to build an EXE that loads the hosted UI.
-- `mobile/` — Capacitor WebView wrapper scaffold for Android APK builds.
+## Why
 
-Quick start (Windows PowerShell)
+To have a private chat UI that runs fully on your own machine (no API key, no data leaving the laptop) and can switch
+to a hosted model when one is configured. It is also a small testbed for token streaming from an LLM to a browser.
 
-1) Create and activate a virtual environment and install Python deps:
+## Features that exist in the code
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-```
+- **Streaming replies** – `POST /api/stream` relays Ollama's `/api/generate` stream to the browser chunk by chunk;
+  `static/js/chat.js` reads it with `ReadableStream` and renders it as it arrives.
+- **Engine switch** in the UI: Ollama (local) or Gemini. The Gemini path calls the official `generateContent` REST API
+  when `GEMINI_API_KEY` is set; `GEMINI_API_URL` can point it at any other HTTP endpoint instead.
+- **Fallbacks** – if Ollama is not reachable, the server returns a full reply from the next available engine
+  (and finally an `Echo:` reply) and simulates typing.
+- **Reply cap** – `MAX_REPLY_CHARS` (default 800) truncates long answers.
+- **History** – every user and assistant message is stored in `chat.db` (SQLite); `GET /api/history` returns the last 50.
+- **Run helpers** – `run.ps1`, `run.sh`, `start.bat` create a virtualenv, install dependencies, load `.env`, and call
+  `ensure_ollama.*`, which pulls the model and starts `ollama serve` if the API is not up.
+- **Thin clients (scaffolds only)** – `electron/` opens the web UI in an Electron window (`START_URL`);
+  `mobile/` is a Capacitor WebView wrapper. Neither has been packaged or released.
 
-2) (Optional) Configure `.env` by copying `.env.example` and editing values:
+## Stack
 
-```powershell
-copy .env.example .env
-# then edit .env to set OLLAMA_MODEL, USE_OLLAMA, etc.
-```
+Python 3, Flask, requests, SQLite, Ollama HTTP API, Gemini REST API; vanilla JS, Three.js r152 (CDN); Electron and Capacitor scaffolds.
 
-3) Start the app (the `run.ps1` helper will try to ensure Ollama is present and start it):
-
-```powershell
-.\run.ps1
-```
-
-Or run directly:
-
-```powershell
-python chatbot.py
-```
-
-Quick start (macOS / Linux)
+## Run locally
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-./run.sh
+# 1. Install Ollama and pull a small model
+ollama pull llama3.2
+# 2. Start the app
+git clone https://github.com/mounik0313n/Nova.git
+cd Nova
+cp .env.example .env          # set OLLAMA_MODEL=llama3.2 (the code defaults to llama2)
+./run.sh                      # Windows: .\run.ps1   or   start.bat
+# or manually:
+python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && python chatbot.py
 ```
 
-Notes about Ollama and models
-- This project prefers a local Ollama instance for low-latency local inference. By default the code will attempt to use Ollama if `USE_OLLAMA` is unset or set truthy. Default model name is `llama2` unless you override `OLLAMA_MODEL` in `.env`.
-- The included helpers `ensure_ollama.ps1` and `ensure_ollama.sh` perform a best-effort check: they look for the `ollama` CLI, attempt a `ollama pull <model>`, and try to start `ollama daemon` in background. These helpers do not install Ollama for you — follow Ollama's official install instructions: https://ollama.com/docs/installation
- - The included helpers `ensure_ollama.ps1` and `ensure_ollama.sh` perform a best-effort check: they look for the `ollama` CLI, attempt a `ollama pull <model>`, and try to start `ollama daemon` in background. These helpers do not install Ollama for you — follow Ollama's official install instructions: https://ollama.com/docs/installation
-- Pull a compact model to keep downloads fast. Recommended small/faster models (examples): `vicuna-7b`, other community small LLMs compatible with Ollama. Replace `llama2` in `.env` if you prefer another.
+Open http://localhost:5000. To use Gemini, set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) in `.env` and pick
+"Gemini" in the engine menu.
 
-Run helpers
-- `run.ps1` (Windows PowerShell): creates venv (if missing), installs Python dependencies, loads `.env`, runs `ensure_ollama.ps1` (if present) and starts the Flask app.
-- `run.sh` (macOS/Linux): same behavior for POSIX systems.
-- `start.bat` (CMD): batch wrapper for Windows.
-
-How the model caller works
-- `call_model()` in `chatbot.py` chooses models in this order:
-	1. If `USE_OLLAMA` is truthy (or unset), call local Ollama via `OLLAMA_URL` / `OLLAMA_MODEL`.
-	2. Otherwise try Gemini if configured (via `GEMINI_API_URL` + `GEMINI_API_KEY`).
-	3. If both fail, fall back to a safe echo for local testing.
-
-Electron (Windows EXE) — thin client
-
-The `electron/` folder contains a minimal Electron app that opens a BrowserWindow pointing to your hosted app.
-
-Development (on a machine with Node.js):
-
-```bash
-cd electron
-npm install
-START_URL=http://localhost:5000 npm run start
-```
-
-Build (produce a distributable EXE):
-
-```bash
-cd electron
-npm install
-npm run dist
-```
-
-Set `START_URL` to your hosted Render URL before packaging so the EXE loads the hosted web UI.
-
-Mobile (Android APK) — thin WebView wrapper
-
-The `mobile/` folder contains a minimal Capacitor scaffold with a simple `iframe` WebView that loads the hosted app.
-
-Quick steps (requires Android SDK + JDK):
-
-```bash
-cd mobile
-npm install
-npx @capacitor/cli create app com.nova.chatbot Nova --webDir=www
-npx cap add android
-npx cap open android
-# build a release APK in Android Studio
-```
-
-Hosting guidance (Render or other hosts)
-- If you want to host the Flask backend on Render, note: Render cannot easily run Ollama and heavy LLM models on the same service unless you have appropriate hardware (GPU/large RAM). Recommended patterns:
-	- Host only the Flask web UI/API on Render (no Ollama). Configure `START_URL` to your Render URL in the Electron/mobile clients.
-	- Run Ollama on a separate machine (your server or local machine) and point `OLLAMA_URL` accordingly.
-- To host the Flask app on Render as a web service, point Render to this GitHub repo and use a start command similar to:
-
-	Build Command (Render):
-	```bash
-	pip install -r requirements.txt
-	```
-
-	Start Command (Render):
-	```bash
-	python chatbot.py
-	```
-
-	(If your Render plan supports background processes and you want Ollama there, ensure Ollama is installed and you have enough resources.)
-
-Packaging and GitHub releases
-- Electron EXE: build locally or via GitHub Actions using `electron-builder`. The `electron/` folder contains `package.json` and build scripts.
-- Mobile APK: use Capacitor + Android Studio to create a signed APK and upload it to GitHub Releases.
-- I can add GitHub Actions workflows to automate building and publishing these artifacts — tell me if you want that.
-
-Security and secrets
-- Never commit API keys or model files to the repository.
-- Use `.env` (ignored by git) to store `GEMINI_API_KEY`, `OLLAMA_URL`, `OLLAMA_MODEL`, and `USE_OLLAMA` during development.
-
-Troubleshooting
-- If the web UI loads but chat responses show `Echo:` or errors, verify:
-	- Ollama daemon is running (`ollama daemon`) and reachable at `http://127.0.0.1:11434` (or set `OLLAMA_URL`).
-	- The desired model is pulled: `ollama pull <model>`.
-	- Check logs in the running terminal where `run.ps1`/`python chatbot.py` is executing.
-- If streaming appears buffered or arrives only at the end, check browser devtools Network tab and confirm `/api/stream` is returning chunked responses. The dev server sometimes buffers; run in production WSGI (gunicorn/uvicorn) for more consistent streaming behavior.
-
-Developer notes
-- The `three-scene.js` background exposes `window.scenePulse(amt)` so message events can trigger visual pulses.
-- The simulated streaming implementation yields chunked text; when integrating a token-streaming API (Ollama streaming) we can stream token-by-token to sync visuals.
-
-Want automation or CI?
-- I can add GitHub Actions to build Electron EXE and produce a release artifact, and/or workflows to build the web app and deploy to Render automatically. Tell me which CI provider and whether you want releases pushed to GitHub Releases or a container registry.
-
-Contact / Next steps
-- If you want a fully automated release pipeline (EXE + APK), say so and confirm your preferred model and whether you want the clients to be thin (recommended) or include local models (not recommended — very large). 
-
-
-Using Ollama (local LLM)
-1. Install Ollama: follow instructions at https://ollama.com/docs/installation for your OS.
-2. Start the Ollama daemon locally.
-3. Pull or prepare a model, for example:
-
-```powershell
-ollama pull llama2
-```
-
-4. Configure environment variables (copy `.env.example` to `.env`):
+## Project structure
 
 ```
-USE_OLLAMA=1
-OLLAMA_MODEL=llama2
-OLLAMA_URL=http://127.0.0.1:11434/api/generate
+chatbot.py            Flask app: /, /api/chat, /api/stream, /api/history; Ollama and Gemini callers
+templates/index.html  chat page
+static/js/chat.js     streaming client
+static/js/three-scene.js  particle background, pulses when a reply finishes
+static/css/style.css
+ensure_ollama.ps1/.sh, run.ps1/.sh, start.bat   setup helpers
+electron/, mobile/    thin-client scaffolds
 ```
 
-5. Run the app and chat — the app will call the local Ollama model for responses.
-The provided run helpers (`run.ps1`, `run.sh`, `start.bat`) will attempt a best-effort check/pull/start of Ollama before launching the Flask app. By default they will try to pull and use the `llama2` model (unless you set `OLLAMA_MODEL` in `.env`). If the helper cannot start Ollama automatically you will be prompted to start the Ollama daemon manually.
+## Status and limitations
 
-If you want, I can further automate model pulling or add a one-click installer for Ollama if you confirm your OS and preferences.
-
-Reply length control
-- Set `MAX_REPLY_CHARS` in your `.env` to limit maximum characters the server will return for a single reply (default: `800`). This helps keep answers concise for quick demos and thin clients.
+- Personal project, single user: one global history table, no accounts, no conversation memory
+  (each prompt is sent to the model on its own, without earlier turns).
+- The Flask development server is used (`debug=True`, bound to `0.0.0.0`); do not expose it to a network as is.
+- No tests. The model calls were checked with mocked HTTP responses only.
+- The model name typed in the UI is used for streaming, but the non-streaming fallback uses `OLLAMA_MODEL` from the environment.

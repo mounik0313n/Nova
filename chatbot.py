@@ -27,6 +27,7 @@ def init_db():
 
 
 app = Flask(__name__, static_folder='static', template_folder='templates')
+init_db()
 
 
 
@@ -42,6 +43,14 @@ def index():
 	return render_template('index.html')
 
 
+def _ollama_options() -> dict:
+	"""Generation options in the shape Ollama expects (`num_predict`, not `max_tokens`)."""
+	return {
+		'num_predict': int(os.environ.get('MAX_TOKENS', '512')),
+		'temperature': float(os.environ.get('TEMPERATURE', '0.2')),
+	}
+
+
 def call_ollama_api(prompt: str) -> str:
 	"""Call a local Ollama HTTP API if available.
 
@@ -54,10 +63,10 @@ def call_ollama_api(prompt: str) -> str:
 		payload = {
 			'model': model,
 			'prompt': prompt,
-			'max_tokens': int(os.environ.get('MAX_TOKENS', '512')),
-			'temperature': float(os.environ.get('TEMPERATURE', '0.2')),
+			'stream': False,  # /api/generate streams NDJSON by default
+			'options': _ollama_options(),
 		}
-		resp = requests.post(ollama_url, json=payload, timeout=30)
+		resp = requests.post(ollama_url, json=payload, timeout=120)
 		resp.raise_for_status()
 		try:
 			data = resp.json()
@@ -88,9 +97,8 @@ def stream_ollama_api(prompt: str, model: str, ollama_url: str):
 		payload = {
 			'model': model,
 			'prompt': prompt,
-			'max_tokens': int(os.environ.get('MAX_TOKENS', '512')),
-			'temperature': float(os.environ.get('TEMPERATURE', '0.2')),
 			'stream': True,
+			'options': _ollama_options(),
 		}
 		max_chars = int(os.environ.get('MAX_REPLY_CHARS', '800'))
 		with requests.post(ollama_url, json=payload, stream=True, timeout=60) as resp:
@@ -112,8 +120,8 @@ def stream_ollama_api(prompt: str, model: str, ollama_url: str):
 								val = data[k]
 								break
 						if val is None:
-							# fallback to whole dict string
-							piece = json.dumps(data)
+							# metadata-only line (e.g. the final `done` object)
+							piece = ''
 						else:
 							if isinstance(val, list):
 								piece = ' '.join(map(str, val))
@@ -165,6 +173,21 @@ def call_gemini_api(prompt: str) -> str:
 
 	api_url = os.environ.get('GEMINI_API_URL')
 
+	if api_key and not api_url:
+		model = os.environ.get('GEMINI_MODEL', 'gemini-2.5-flash')
+		try:
+			resp = requests.post(
+				f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+				headers={'x-goog-api-key': api_key, 'Content-Type': 'application/json'},
+				json={'contents': [{'role': 'user', 'parts': [{'text': prompt}]}]},
+				timeout=30,
+			)
+			resp.raise_for_status()
+			parts = resp.json()['candidates'][0]['content']['parts']
+			return ''.join(p.get('text', '') for p in parts)
+		except Exception as e:
+			return f'(Gemini call failed: {e})'
+
 	if api_key and api_url:
 		try:
 			headers = {
@@ -183,7 +206,7 @@ def call_gemini_api(prompt: str) -> str:
 	raise RuntimeError('Gemini not configured')
 
 
-def call_model(prompt: str) -> str:
+def call_model(prompt: str, engine: str = '') -> str:
 	"""Unified model caller: prefer Ollama when `USE_OLLAMA` set or when Gemini is not configured.
 
 	Behavior:
@@ -193,7 +216,11 @@ def call_model(prompt: str) -> str:
 	- Otherwise fallback to local echo.
 	"""
 	_env = os.environ.get('USE_OLLAMA')
-	if _env is None:
+	if engine == 'gemini':
+		use_ollama = False
+	elif engine == 'ollama':
+		use_ollama = True
+	elif _env is None:
 		use_ollama = True
 	else:
 		use_ollama = _env.lower() in ('1', 'true', 'yes')
@@ -272,7 +299,7 @@ def chat_stream():
 					else:
 						text = str(chunk)
 					final_text += text
-					yield (text + '\n').encode('utf-8')
+					yield text.encode('utf-8')
 				# persist final (best-effort) but avoid duplicate assistant entries
 				try:
 					db2 = sqlite3.connect(DB_PATH)
@@ -288,7 +315,7 @@ def chat_stream():
 		pass
 
 	# Fallback: non-streaming full reply
-	full_reply = call_model(message)
+	full_reply = call_model(message, engine)
 	# enforce truncation server-side for fallback replies
 	max_chars = int(os.environ.get('MAX_REPLY_CHARS', '800'))
 	if max_chars and isinstance(full_reply, str) and len(full_reply) > max_chars:
@@ -296,15 +323,10 @@ def chat_stream():
 
 	def generate():
 		# Stream the reply in small chunks to simulate live typing
-		words = full_reply.split()
-		buf = ''
-		for w in words:
-			buf += (w + ' ')
-			yield buf.encode('utf-8')
+		words = full_reply.split(' ')
+		for i, w in enumerate(words):
+			yield ((' ' if i else '') + w).encode('utf-8')
 			time.sleep(0.04)
-		# ensure final
-		if buf.strip() != full_reply.strip():
-			yield full_reply.encode('utf-8')
 
 		# persist final reply
 		try:
